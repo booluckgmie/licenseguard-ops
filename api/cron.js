@@ -1,31 +1,8 @@
 import { guard, sql, isDate } from './_lib.js';
+import { sendEmail, sendTelegram, buildMessages } from './_notify.js';
 import { calculateDaysRemaining, getStageForDays } from '../src/escalation.js';
 
 const todayInKL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
-
-async function sendEmail(to, subject, text) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!key || !from) return { status: 'SKIPPED_NO_CREDENTIALS' };
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to, subject, text })
-  });
-  return r.ok ? { status: 'SENT' } : { status: 'FAILED', detail: `Resend ${r.status}: ${(await r.text()).slice(0, 200)}` };
-}
-
-async function sendTelegram(text) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chat = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chat) return { status: 'SKIPPED_NO_CREDENTIALS' };
-  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chat, text })
-  });
-  return r.ok ? { status: 'SENT' } : { status: 'FAILED', detail: `Telegram ${r.status}: ${(await r.text()).slice(0, 200)}` };
-}
 
 export default async function handler(req, res) {
   const role = guard(req, res, ['user', 'cron']);
@@ -60,14 +37,7 @@ export default async function handler(req, res) {
     const plan = { ...base, result: dry ? 'WOULD_SEND' : 'SENDING', email: wantEmail ? l.contact_email : null, telegram: wantTg, emailHalted };
     if (dry) { actions.push(plan); continue; }
 
-    const subject = `[${stage.label}] ${l.authority} ${l.license_type} expires on ${l.expiry_date}`;
-    const emailBody =
-      `Dear ${l.contact_name},\n\nThis is an automated compliance notification for ${l.company_name}.\n\n` +
-      `License: ${l.license_type}\nAuthority: ${l.authority}\nLicense number: ${l.license_number}\n` +
-      `Expiry date: ${l.expiry_date} (${daysLeft} days)\n\n${stage.description}\n`;
-    const tgBody =
-      `${stage.label} (${daysLeft} days left)\nClient: ${l.company_name}\n` +
-      `License: ${l.license_type} (${l.authority})\nStatus: ${l.renewal_status}\nOwner: ${l.account_manager_tg || 'unassigned'}`;
+    const { subject, emailBody, telegramBody: tgBody } = buildMessages(l, stage, daysLeft);
 
     const results = [];
     if (wantEmail) results.push(['EMAIL', await sendEmail(l.contact_email, subject, emailBody)]);

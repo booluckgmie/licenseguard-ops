@@ -22,6 +22,21 @@ To send for real, set `DRY_RUN=false` and add `RESEND_API_KEY` + `EMAIL_FROM` (e
 A stage is marked as sent only if every channel it attempted succeeded, so failures retry the next day.
 The dashboard's "Run Daily Cron Check" button in live mode only previews (dry run) for the simulated date.
 
+## Send now (manual test)
+
+`POST /api/send-now` sends for one license immediately, using the same messages as the daily job. It does not mark the stage as sent, so the daily job is unaffected. Results are written to `notification_log` (detail starts with `MANUAL`).
+
+```bash
+curl -X POST https://<your-site>/api/send-now \
+  -H "Authorization: Bearer <APP_PASSWORD>" -H "Content-Type: application/json" \
+  -d '{"license_id":"LIC-XXXXXX","channel":"both","email_to":"you@example.com"}'
+```
+
+- `license_id` (required): shown in the dashboard table data, or query it from `licenses`.
+- `channel`: `email`, `telegram` or `both` (default `both`).
+- `email_to`: sends the email to this address instead of the client's contact and prefixes `[TEST]`. Without it the real client is emailed, and the client's subscription must be ACTIVE.
+- `stage`: force a stage code (`90D`, `60D`, `30D`, `14D`, `3D`, `0D`). Default is the stage for the license's current days left; licenses more than 90 days from expiry need this.
+
 ## Not built yet
 
 - Telegram inline buttons (Mark Renewed, Snooze) need a bot webhook endpoint.
