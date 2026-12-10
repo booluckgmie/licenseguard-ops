@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Bell,
   Mail,
@@ -17,80 +17,12 @@ import {
   Check,
   ExternalLink,
   Terminal,
-  Sliders
+  Sliders,
+  Database
 } from 'lucide-react';
-
-// ============================================================================
-// CONFIGURATION & ESCALATION THRESHOLDS
-// ============================================================================
-const ESCALATION_STAGES = [
-  {
-    code: '90D',
-    maxDays: 90,
-    minDays: 61,
-    label: '90-Day Heads Up',
-    urgency: 'low',
-    sendEmail: true,
-    sendTelegram: false,
-    haltOnInProgress: true,
-    description: 'Gentle informational email with renewal checklist.'
-  },
-  {
-    code: '60D',
-    maxDays: 60,
-    minDays: 31,
-    label: '60-Day Action Needed',
-    urgency: 'medium',
-    sendEmail: true,
-    sendTelegram: true,
-    haltOnInProgress: true,
-    description: 'Formal reminder email + Ops digest in Telegram.'
-  },
-  {
-    code: '30D',
-    maxDays: 30,
-    minDays: 15,
-    label: '30-Day Urgent Warning',
-    urgency: 'high',
-    sendEmail: true,
-    sendTelegram: true,
-    haltOnInProgress: true,
-    description: 'Urgent lead-time warning + @AccountManager ping.'
-  },
-  {
-    code: '14D',
-    maxDays: 14,
-    minDays: 4,
-    label: '14-Day Critical Escalation',
-    urgency: 'critical',
-    sendEmail: true,
-    sendTelegram: true,
-    haltOnInProgress: false,
-    description: 'Penalty risk warning + High-priority Telegram alert.'
-  },
-  {
-    code: '3D',
-    maxDays: 3,
-    minDays: 1,
-    label: '3-Day Final Notice',
-    urgency: 'critical',
-    sendEmail: true,
-    sendTelegram: true,
-    haltOnInProgress: false,
-    description: 'Immediate expiry notice + Red Alert pinned in Telegram.'
-  },
-  {
-    code: '0D',
-    maxDays: 0,
-    minDays: -9999,
-    label: 'Expired / Lapsed',
-    urgency: 'expired',
-    sendEmail: true,
-    sendTelegram: true,
-    haltOnInProgress: false,
-    description: 'License lapsed notice + Mandatory Ops intervention.'
-  }
-];
+import { ESCALATION_STAGES, calculateDaysRemaining, getStageForDays } from './escalation.js';
+import { api, getPassword, setPassword } from './api.js';
+import DataTab from './DataTab.jsx';
 
 // ============================================================================
 // INITIAL DUMMY DATA (Aligned with Reference Date: Dec 8, 2026)
@@ -188,21 +120,6 @@ const INITIAL_LICENSES = [
 ];
 
 // ============================================================================
-// HELPER UTILITIES
-// ============================================================================
-function calculateDaysRemaining(expiryDateStr, referenceDateStr) {
-  const expiry = new Date(expiryDateStr + 'T00:00:00');
-  const ref = new Date(referenceDateStr + 'T00:00:00');
-  const diffTime = expiry.getTime() - ref.getTime();
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-}
-
-function getStageForDays(days) {
-  if (days > 90) return null;
-  return ESCALATION_STAGES.find((s) => days <= s.maxDays && days >= s.minDays) || null;
-}
-
-// ============================================================================
 // MAIN APPLICATION COMPONENT
 // ============================================================================
 export default function App() {
@@ -243,6 +160,42 @@ export default function App() {
   const [isResetting, setIsResetting] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
 
+  // 'loading' | 'dummy' (no API, in-memory sandbox) | 'live' (Neon via /api) | 'locked' (needs password)
+  const [mode, setMode] = useState('loading');
+  const [pwInput, setPwInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const live = mode === 'live';
+
+  const logLine = (type, message) =>
+    setExecutionLogs((prev) => [{ time: new Date().toLocaleTimeString(), type, message }, ...prev]);
+
+  const loadLive = async () => {
+    try {
+      const data = await api('/api/data');
+      setClients(data.clients);
+      setLicenses(data.licenses);
+      setTelegramFeed([]);
+      setEmailOutbox([]);
+      setSelectedEmail(null);
+      setExecutionLogs([{ time: new Date().toLocaleTimeString(), type: 'info', message: `Loaded ${data.clients.length} clients and ${data.licenses.length} licenses from the database.` }]);
+      setMode('live');
+    } catch (e) {
+      if (e.code === 'UNAUTH') {
+        setAuthError(getPassword() ? 'Wrong password.' : '');
+        setMode('locked');
+      } else if (e.code === 'NO_API') {
+        setMode('dummy');
+      } else {
+        setMode('dummy');
+        logLine('halt', `Database unavailable, using dummy data: ${e.message}`);
+      }
+    }
+  };
+
+  useEffect(() => {
+    loadLive();
+  }, []);
+
   // Enrich licenses with client details, days left, and evaluated stage
   const enrichedLicenses = useMemo(() => {
     return licenses.map((lic) => {
@@ -279,7 +232,29 @@ export default function App() {
   // ==========================================================================
   // CORE CRON EVALUATOR ENGINE SIMULATION
   // ==========================================================================
+  const runLivePreview = async () => {
+    setIsRunning(true);
+    try {
+      const out = await api(`/api/cron?date=${simulatedDate}`);
+      const lines = [{ time: new Date().toLocaleTimeString(), type: 'header', message: `--- Dry-run against database for ${out.asOf} (nothing is sent) ---` }];
+      for (const a of out.actions) {
+        const ch = [a.email ? `email ${a.email}` : null, a.telegram ? 'telegram' : null].filter(Boolean).join(' + ') || 'no channel';
+        lines.push({
+          time: new Date().toLocaleTimeString(),
+          type: a.result === 'WOULD_SEND' ? 'success' : a.emailHalted ? 'halt' : 'skip',
+          message: `[${a.result}] ${a.license_id} ${a.company} (${a.daysLeft}d${a.stage ? `, stage ${a.stage}` : ''})${a.result === 'WOULD_SEND' ? ` -> ${ch}${a.emailHalted ? ' (email halted: renewal in progress)' : ''}` : ''}`
+        });
+      }
+      setExecutionLogs((prev) => [...lines.reverse(), ...prev]);
+    } catch (e) {
+      logLine('halt', `Cron preview failed: ${e.message}`);
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
   const handleRunCron = () => {
+    if (live) return runLivePreview();
     setIsRunning(true);
     setTimeout(() => {
       runCronEvaluator();
@@ -425,6 +400,14 @@ export default function App() {
   // INTERACTIVE ACTIONS (Client Status, License Status, Time Travel)
   // ==========================================================================
   const toggleSubscription = (clientId) => {
+    if (live) {
+      const current = clients.find((c) => c.client_id === clientId);
+      const next = current.subscription_status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+      api('/api/clients', { method: 'PATCH', body: { client_id: clientId, subscription_status: next } })
+        .then(loadLive)
+        .catch((e) => logLine('halt', `Could not update subscription: ${e.message}`));
+      return;
+    }
     setClients((prev) =>
       prev.map((c) =>
         c.client_id === clientId
@@ -438,11 +421,42 @@ export default function App() {
     setLicenses((prev) =>
       prev.map((l) => (l.license_id === licenseId ? { ...l, renewal_status: newStatus } : l))
     );
+    if (live) {
+      api('/api/licenses', { method: 'PATCH', body: { license_id: licenseId, renewal_status: newStatus } }).catch((e) => {
+        logLine('halt', `Could not save renewal status: ${e.message}`);
+        loadLive();
+      });
+    }
+  };
+
+  const addClient = async (data) => {
+    if (live) {
+      await api('/api/clients', { method: 'POST', body: data });
+      await loadLive();
+    } else {
+      setClients((prev) => [...prev, { ...data, client_id: `CL-${String(prev.length + 1).padStart(3, '0')}`, subscription_status: 'ACTIVE' }]);
+    }
+  };
+
+  const addLicenses = async (items) => {
+    if (live) {
+      await api('/api/licenses', { method: 'POST', body: items.length === 1 ? items[0] : { licenses: items } });
+      await loadLive();
+    } else {
+      setLicenses((prev) => [
+        ...prev,
+        ...items.map((l, i) => ({ ...l, license_id: `LIC-${1000 + prev.length + i + 1}`, renewal_status: 'PENDING', alerts_sent: [] }))
+      ]);
+    }
   };
 
   const resetPrototype = () => {
     setIsResetting(true);
     setTimeout(() => setIsResetting(false), 800);
+    if (live) {
+      loadLive();
+      return;
+    }
     setSimulatedDate('2026-12-08');
     setClients(INITIAL_CLIENTS);
     setLicenses(INITIAL_LICENSES);
@@ -513,6 +527,38 @@ export default function App() {
     (l) => l.daysLeft <= 14 && l.client?.subscription_status === 'ACTIVE' && l.renewal_status !== 'RENEWED'
   ).length;
 
+  if (mode === 'loading') {
+    return <div className="min-h-screen bg-slate-950 text-slate-400 text-sm flex items-center justify-center">Loading…</div>;
+  }
+
+  if (mode === 'locked') {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+        <form
+          className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPassword(pwInput);
+            setMode('loading');
+            loadLive();
+          }}
+        >
+          <div className="flex items-center gap-2 font-bold text-white"><ShieldCheck className="w-5 h-5 text-indigo-400" />LicenseGuard Ops</div>
+          <input
+            type="password"
+            autoFocus
+            placeholder="Password"
+            value={pwInput}
+            onChange={(e) => setPwInput(e.target.value)}
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+          />
+          {authError && <p className="text-xs text-rose-400">{authError}</p>}
+          <button className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold py-2 rounded-lg cursor-pointer">Unlock</button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-indigo-500/30">
       {/* TOP NAVIGATION HEADER */}
@@ -525,8 +571,8 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-bold text-lg tracking-tight text-white">LicenseGuard Ops</h1>
-                <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                  Dummy Data Sandbox
+                <span className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${live ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
+                  {live ? 'Live data' : 'Dummy Data Sandbox'}
                 </span>
               </div>
               <p className="text-xs text-slate-400">Automated Regulatory License Monitoring & Escalation Engine</p>
@@ -581,7 +627,7 @@ export default function App() {
             <button
               onClick={resetPrototype}
               disabled={isResetting}
-              title="Reset Dummy Data"
+              title={live ? 'Reload from database' : 'Reset Dummy Data'}
               className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isResetting ? 'animate-spin' : ''}`} />
@@ -695,7 +741,23 @@ export default function App() {
             <Sliders className="w-4 h-4" />
             Escalation Rules & Cadence
           </button>
+
+          <button
+            onClick={() => setActiveTab('data')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              activeTab === 'data'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+            }`}
+          >
+            <Database className="w-4 h-4" />
+            Manage Data
+          </button>
         </div>
+
+        {activeTab === 'data' && (
+          <DataTab clients={clients} live={live} onAddClient={addClient} onAddLicenses={addLicenses} />
+        )}
 
         {/* ==================================================================== */}
         {/* TAB 1: DASHBOARD (LICENSES, SUBSCRIBERS & ENGINE CONSOLE)            */}
@@ -874,7 +936,7 @@ export default function App() {
                   <Terminal className="w-4 h-4 text-emerald-400" />
                   <span>worker-evaluator.log (Idempotency & Dispatch Trace)</span>
                 </div>
-                <span className="text-[11px] text-slate-500">DATA_SOURCE_MODE=DUMMY</span>
+                <span className="text-[11px] text-slate-500">DATA_SOURCE_MODE={live ? 'NEON' : 'DUMMY'}</span>
               </div>
               <div className="p-4 max-h-52 overflow-y-auto font-mono text-xs space-y-1.5 bg-slate-950/60">
                 {executionLogs.map((log, i) => (
