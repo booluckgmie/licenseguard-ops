@@ -241,6 +241,7 @@ export default function App() {
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [isResetting, setIsResetting] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
 
   // Enrich licenses with client details, days left, and evaluated stage
   const enrichedLicenses = useMemo(() => {
@@ -278,6 +279,14 @@ export default function App() {
   // ==========================================================================
   // CORE CRON EVALUATOR ENGINE SIMULATION
   // ==========================================================================
+  const handleRunCron = () => {
+    setIsRunning(true);
+    setTimeout(() => {
+      runCronEvaluator();
+      setIsRunning(false);
+    }, 800);
+  };
+
   const runCronEvaluator = () => {
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const newLogs = [];
@@ -552,11 +561,16 @@ export default function App() {
             </div>
 
             <button
-              onClick={runCronEvaluator}
-              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+              onClick={handleRunCron}
+              disabled={isRunning}
+              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-70 disabled:cursor-wait active:scale-[0.99] text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-lg shadow-indigo-600/25 transition cursor-pointer"
             >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              Run Daily Cron Check
+              {isRunning ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Play className="w-3.5 h-3.5 fill-current" />
+              )}
+              {isRunning ? 'Running…' : 'Run Daily Cron Check'}
               {dueAlertsCount > 0 && (
                 <span className="ml-1 bg-white text-indigo-700 font-bold px-1.5 py-0.2 rounded-full text-[10px]">
                   {dueAlertsCount}
