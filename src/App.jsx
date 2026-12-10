@@ -240,6 +240,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'emails' | 'telegram' | 'cadence'
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [filterStatus, setFilterStatus] = useState('ALL');
+  const [isResetting, setIsResetting] = useState(false);
 
   // Enrich licenses with client details, days left, and evaluated stage
   const enrichedLicenses = useMemo(() => {
@@ -431,6 +432,8 @@ export default function App() {
   };
 
   const resetPrototype = () => {
+    setIsResetting(true);
+    setTimeout(() => setIsResetting(false), 800);
     setSimulatedDate('2026-12-08');
     setClients(INITIAL_CLIENTS);
     setLicenses(INITIAL_LICENSES);
@@ -563,10 +566,11 @@ export default function App() {
 
             <button
               onClick={resetPrototype}
+              disabled={isResetting}
               title="Reset Dummy Data"
               className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition cursor-pointer"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className={`w-4 h-4 ${isResetting ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
