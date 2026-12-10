@@ -12,7 +12,7 @@ Dashboard and daily job that track regulatory license expiry and escalate remind
 1. Import this repo in Vercel (framework preset: Vite).
 2. Project -> Storage -> add the **Neon** integration. It sets `DATABASE_URL`.
 3. Add environment variables (see `.env.example`): `APP_PASSWORD`, `CRON_SECRET`, `DRY_RUN=true`.
-4. Create the tables once: `DATABASE_URL=<from Vercel> node db/setup.mjs`.
+4. Create the tables once: `curl -X POST https://<your-site>/api/setup -H "Authorization: Bearer <APP_PASSWORD>"` (or locally: `DATABASE_URL=... node db/setup.mjs`).
 5. Deploy. Open the site, enter the password, add clients and licenses under **Manage Data**.
 
 ## Daily job

@@ -1,3 +1,5 @@
+// Single source of truth for the database schema (used by api/setup.js and db/setup.mjs).
+export const SCHEMA = `
 create table if not exists clients (
   client_id           text primary key,
   company_name        text not null,
@@ -32,3 +34,9 @@ create table if not exists notification_log (
   detail     text,
   created_at timestamptz not null default now()
 );
+`;
+
+export const statements = () =>
+  SCHEMA.split(';')
+    .map((s) => s.trim())
+    .filter(Boolean);
