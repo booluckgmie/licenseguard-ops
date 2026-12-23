@@ -18,7 +18,7 @@ Dashboard and daily job that track regulatory license expiry and escalate remind
 ## Daily job
 
 `vercel.json` runs `/api/cron` at 00:00 UTC (08:00 Malaysia time). With `DRY_RUN=true` it only reports what it would send.
-To send for real, set `DRY_RUN=false` and add `RESEND_API_KEY` + `EMAIL_FROM` (email) and `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (Telegram).
+To send for real, set `DRY_RUN=false` and add `GMAIL_USER` + `GMAIL_APP_PASSWORD` (email, sent through Gmail SMTP; needs 2-step verification and an app password) and `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (Telegram).
 A stage is marked as sent only if every channel it attempted succeeded, so failures retry the next day.
 The dashboard's "Run Daily Cron Check" button in live mode only previews (dry run) for the simulated date.
 

@@ -1,15 +1,33 @@
 // Message building and delivery, shared by the daily cron and the manual send-now endpoint.
 
+import nodemailer from 'nodemailer';
+
+let transport;
+function getTransport() {
+  if (!transport) {
+    transport = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD }
+    });
+  }
+  return transport;
+}
+
 export async function sendEmail(to, subject, text) {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!key || !from) return { status: 'SKIPPED_NO_CREDENTIALS' };
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to, subject, text })
-  });
-  return r.ok ? { status: 'SENT' } : { status: 'FAILED', detail: `Resend ${r.status}: ${(await r.text()).slice(0, 200)}` };
+  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) return { status: 'SKIPPED_NO_CREDENTIALS' };
+  try {
+    await getTransport().sendMail({
+      from: `LicenseGuard Ops <${process.env.GMAIL_USER}>`,
+      to,
+      subject,
+      text
+    });
+    return { status: 'SENT' };
+  } catch (e) {
+    return { status: 'FAILED', detail: `Gmail SMTP: ${String(e.message || e).slice(0, 200)}` };
+  }
 }
 
 export async function sendTelegram(text) {
