@@ -2,10 +2,9 @@
 
 Dashboard and daily job that track regulatory license expiry and escalate reminders (client email + internal Telegram).
 
-## Modes
+## How it runs
 
-- **Dummy sandbox** (default with `npm run dev`): in-memory sample data, nothing persists.
-- **Live**: when `/api` is reachable (deployed on Vercel), the dashboard asks for `APP_PASSWORD` and reads/writes Neon Postgres.
+The dashboard needs `/api` (Vercel functions) and a Neon Postgres database. It asks for `APP_PASSWORD`, then reads and writes the database. There is no sample-data mode; without the API it shows an error screen. Use `vercel dev` to run it locally.
 
 ## Setup (Vercel + Neon)
 
@@ -40,4 +39,4 @@ curl -X POST https://<your-site>/api/send-now \
 ## Not built yet
 
 - Telegram inline buttons (Mark Renewed, Snooze) need a bot webhook endpoint.
-- Editing or deleting clients and licenses after creation (only renewal status and subscription status are editable).
+- Editing a client or license after creation (renewal status and subscription status are editable; delete and re-add for other changes).

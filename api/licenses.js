@@ -42,5 +42,11 @@ export default async function handler(req, res) {
     return row ? res.json(row) : res.status(404).json({ error: 'License not found.' });
   }
 
-  res.setHeader('Allow', 'POST, PATCH').status(405).end();
+  if (req.method === 'DELETE') {
+    if (!nonEmpty(b.license_id)) return res.status(400).json({ error: 'license_id is required.' });
+    const rows = await db`delete from licenses where license_id = ${b.license_id} returning license_id`;
+    return rows.length ? res.json({ deleted: b.license_id }) : res.status(404).json({ error: 'License not found.' });
+  }
+
+  res.setHeader('Allow', 'POST, PATCH, DELETE').status(405).end();
 }

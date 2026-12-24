@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Building2, Calendar, Hash, Landmark, Send, UserPlus, FilePlus2, Upload, Copy, ChevronRight } from 'lucide-react';
+import { Trash2, Mail, Building2, Calendar, Hash, Landmark, Send, UserPlus, FilePlus2, Upload, Copy, ChevronRight } from 'lucide-react';
 import { Modal, Field, Button, Chip, DaysBadge, statusOf, fmtDate, inputCls, TONES } from './ui.jsx';
 import { ESCALATION_STAGES } from './escalation.js';
 import { api } from './api.js';
@@ -22,7 +22,7 @@ function Row({ icon: Icon, label, children }) {
   );
 }
 
-export function LicenseModal({ lic, live, onClose, onRenewal, onOpenClient, toast }) {
+export function LicenseModal({ lic, onClose, onRenewal, onOpenClient, toast, onDelete }) {
   const st = statusOf(lic);
   const [testTo, setTestTo] = useState(() => localStorage.getItem('lg_test_email') || '');
   const [busy, setBusy] = useState(false);
@@ -96,7 +96,7 @@ export function LicenseModal({ lic, live, onClose, onRenewal, onOpenClient, toas
         <p className="text-xs text-slate-400 mt-1.5">Marking renewed stops all further reminders. In progress pauses the early client emails.</p>
       </div>
 
-      {live && (
+      {(
         <div className="mt-5 rounded-2xl border border-slate-200 p-4 space-y-3">
           <div className="text-sm font-bold text-slate-900 flex items-center gap-2"><Send className="w-4 h-4 text-indigo-500" />Send reminder now</div>
           <Field label="Send a test copy to">
@@ -108,11 +108,30 @@ export function LicenseModal({ lic, live, onClose, onRenewal, onOpenClient, toas
           </div>
         </div>
       )}
+      <DeleteButton label="Delete license" confirmText={`Delete "${lic.license_type}"? This cannot be undone.`} onConfirm={() => onDelete(lic.license_id)} toast={toast} />
     </Modal>
   );
 }
 
-export function ClientModal({ client, licenses, onClose, onToggle, onOpenLicense, onAddLicense, toast }) {
+function DeleteButton({ label, confirmText, onConfirm, toast }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="danger"
+      className="w-full mt-5"
+      disabled={busy}
+      onClick={async () => {
+        if (!window.confirm(confirmText)) return;
+        setBusy(true);
+        try { await onConfirm(); } catch (e) { toast(e.message, false); setBusy(false); }
+      }}
+    >
+      <Trash2 className="w-4 h-4" />{busy ? 'Deleting…' : label}
+    </Button>
+  );
+}
+
+export function ClientModal({ client, licenses, onClose, onToggle, onOpenLicense, onAddLicense, toast, onDelete }) {
   const active = client.subscription_status === 'ACTIVE';
   return (
     <Modal title={client.company_name} onClose={onClose}>
@@ -161,6 +180,12 @@ export function ClientModal({ client, licenses, onClose, onToggle, onOpenLicense
           </li>
         ))}
       </ul>
+      <DeleteButton
+        label="Delete client"
+        confirmText={`Delete ${client.company_name} and its ${licenses.length} license${licenses.length === 1 ? '' : 's'}? This cannot be undone.`}
+        onConfirm={() => onDelete(client.client_id)}
+        toast={toast}
+      />
     </Modal>
   );
 }
@@ -253,20 +278,6 @@ export function AddMenuModal({ onClose, onClient, onLicense, onImport }) {
           </li>
         ))}
       </ul>
-    </Modal>
-  );
-}
-
-export function EmailModal({ mail, onClose }) {
-  return (
-    <Modal title="Email preview" onClose={onClose}>
-      <div className="text-xs text-slate-500 space-y-0.5">
-        <div>To: <span className="text-slate-800 font-medium">{mail.to}</span></div>
-        <div>Subject: <span className="text-slate-800 font-medium">[{mail.stage.label}] {mail.authority} {mail.license_type} expires on {mail.expiry_date}</span></div>
-      </div>
-      <div className="mt-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-        {`Dear ${mail.contactName},\n\nThis is an automated compliance notification for ${mail.company}.\n\nLicense: ${mail.license_type}\nAuthority: ${mail.authority}\nLicense number: ${mail.license_number}\nExpiry date: ${mail.expiry_date} (${mail.daysLeft} days)\n\n${mail.stage.description}`}
-      </div>
     </Modal>
   );
 }

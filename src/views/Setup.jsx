@@ -18,7 +18,7 @@ export function parseCsv(text) {
 
 const stageTone = { low: 'sky', medium: 'amber', high: 'orange', critical: 'rose', expired: 'rose' };
 
-export default function Setup({ steps, live, config, onAddClient, onAddLicense, onImport, importing }) {
+export default function Setup({ steps, config, onAddClient, onAddLicense, onImport, importing }) {
   const [csv, setCsv] = useState('');
   const [showCsv, setShowCsv] = useState(false);
   const [showStages, setShowStages] = useState(false);
@@ -55,8 +55,7 @@ export default function Setup({ steps, live, config, onAddClient, onAddLicense, 
             </li>
           ))}
         </ol>
-        {!live && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2 mt-4">Sandbox mode: entries live in memory and disappear on refresh. Connect the database to keep them.</p>}
-        {live && config?.dryRun && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2 mt-4">Daily job is in dry-run mode. Set DRY_RUN to false in Vercel to send for real.</p>}
+        {config?.dryRun && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2 mt-4">Daily job is in dry-run mode. Set DRY_RUN to false in Vercel to send for real.</p>}
       </Card>
 
       <Card className="p-4 md:p-5">

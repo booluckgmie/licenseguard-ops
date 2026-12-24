@@ -27,5 +27,11 @@ export default async function handler(req, res) {
     return row ? res.json(row) : res.status(404).json({ error: 'Client not found.' });
   }
 
-  res.setHeader('Allow', 'POST, PATCH').status(405).end();
+  if (req.method === 'DELETE') {
+    if (!nonEmpty(b.client_id)) return res.status(400).json({ error: 'client_id is required.' });
+    const rows = await db`delete from clients where client_id = ${b.client_id} returning client_id`;
+    return rows.length ? res.json({ deleted: b.client_id }) : res.status(404).json({ error: 'Client not found.' });
+  }
+
+  res.setHeader('Allow', 'POST, PATCH, DELETE').status(405).end();
 }
