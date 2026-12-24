@@ -5,6 +5,24 @@ export default async function handler(req, res) {
   const db = sql();
   const b = req.body || {};
 
+  if (req.method === 'POST' && Array.isArray(b.clients)) {
+    if (b.clients.length === 0 || b.clients.length > 500)
+      return res.status(400).json({ error: 'Send between 1 and 500 clients.' });
+    const problems = [];
+    b.clients.forEach((c, i) => {
+      const row = `Row ${i + 1}`;
+      if (!nonEmpty(c.company_name) || !nonEmpty(c.contact_name) || !nonEmpty(c.contact_email)) problems.push(`${row}: company, contact and email are required.`);
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.contact_email.trim())) problems.push(`${row}: invalid email "${c.contact_email}".`);
+      if (c.subscription_tier && !TIERS.includes(c.subscription_tier)) problems.push(`${row}: plan must be BASIC, PRO or ENTERPRISE.`);
+    });
+    if (problems.length) return res.status(400).json({ error: 'Some rows need fixing. Nothing was imported.', details: problems.slice(0, 10) });
+    for (const c of b.clients)
+      await db`insert into clients (client_id, company_name, contact_name, contact_email, subscription_tier, account_manager_tg)
+               values (${newId('CL')}, ${c.company_name.trim()}, ${c.contact_name.trim()}, ${c.contact_email.trim()},
+                       ${c.subscription_tier || 'BASIC'}, ${c.account_manager_tg?.trim() || null})`;
+    return res.status(201).json({ created: b.clients.length });
+  }
+
   if (req.method === 'POST') {
     if (!nonEmpty(b.company_name) || !nonEmpty(b.contact_name) || !nonEmpty(b.contact_email))
       return res.status(400).json({ error: 'company_name, contact_name and contact_email are required.' });

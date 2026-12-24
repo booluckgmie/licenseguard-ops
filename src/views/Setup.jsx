@@ -3,23 +3,19 @@ import { CheckCircle2, Circle, UserPlus, FilePlus2, Upload, ChevronDown } from '
 import { Card, Button, Chip, inputCls } from '../ui.jsx';
 import { ESCALATION_STAGES } from '../escalation.js';
 
-const CSV_HEADER = 'client_id,license_type,authority,license_number,expiry_date';
-
-export function parseCsv(text) {
+// Rows pasted from Google Sheets are tab-separated; plain CSV also works.
+export function parseRows(text, headerWord) {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (lines.length === 0) return [];
-  const first = lines[0].toLowerCase().replace(/\s/g, '');
-  const rows = first === CSV_HEADER ? lines.slice(1) : lines;
-  return rows.map((line) => {
-    const [client_id, license_type, authority, license_number, expiry_date] = line.split(',').map((c) => c.trim());
-    return { client_id, license_type, authority, license_number, expiry_date };
-  });
+  const rows = lines.map((l) => (l.includes('\t') ? l.split('\t') : l.split(',')).map((c) => c.trim()));
+  if (rows.length && new RegExp(headerWord, 'i').test(rows[0][0])) rows.shift();
+  return rows;
 }
 
 const stageTone = { low: 'sky', medium: 'amber', high: 'orange', critical: 'rose', expired: 'rose' };
 
 export default function Setup({ steps, config, onAddClient, onAddLicense, onImport, importing }) {
-  const [csv, setCsv] = useState('');
+  const [clientText, setClientText] = useState('');
+  const [licenseText, setLicenseText] = useState('');
   const [showCsv, setShowCsv] = useState(false);
   const [showStages, setShowStages] = useState(false);
   const actions = { client: onAddClient, license: onAddLicense };
@@ -62,20 +58,32 @@ export default function Setup({ steps, config, onAddClient, onAddLicense, onImpo
         <button className="w-full flex items-center gap-3 text-left" onClick={() => setShowCsv((v) => !v)}>
           <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center"><Upload className="w-5 h-5" /></div>
           <div className="flex-1">
-            <div className="font-bold text-slate-900">Bulk import licenses</div>
-            <div className="text-sm text-slate-500">Paste many rows from a spreadsheet at once</div>
+            <div className="font-bold text-slate-900">Import from the Google Sheet</div>
+            <div className="text-sm text-slate-500">Paste rows your team filled in</div>
           </div>
           <ChevronDown className={`w-5 h-5 text-slate-400 transition ${showCsv ? 'rotate-180' : ''}`} />
         </button>
         {showCsv && (
-          <div className="mt-4 space-y-3 animate-rise">
+          <div className="mt-4 space-y-5 animate-rise">
             <p className="text-xs text-slate-500">
-              One license per line: <code className="bg-slate-100 rounded px-1">{CSV_HEADER}</code>. Add clients first and copy their client ID from the client’s popup.
+              Fill the team Google Sheet, then select the rows (without the header, or with it) and paste here. Import clients first, then licenses.
             </p>
-            <textarea rows={6} className={`${inputCls} font-mono text-xs`} placeholder={`${CSV_HEADER}\nCL-ABC123,Fire Certificate,BOMBA,BMB-1234,2027-03-31`} value={csv} onChange={(e) => setCsv(e.target.value)} />
-            <Button disabled={importing || !csv.trim()} onClick={async () => { if (await onImport(parseCsv(csv))) setCsv(''); }}>
-              {importing ? 'Importing…' : 'Import'}
-            </Button>
+            <div className="space-y-2">
+              <div className="text-sm font-semibold text-slate-800">1. Clients</div>
+              <div className="text-xs text-slate-400">Columns: company, contact person, contact email, plan, account manager</div>
+              <textarea rows={5} className={`${inputCls} font-mono text-xs`} placeholder={'Apex Logistics Sdn Bhd\tSarah Lim\tsarah@example.com\tPRO\t@amir_ops'} value={clientText} onChange={(e) => setClientText(e.target.value)} />
+              <Button disabled={importing || !clientText.trim()} onClick={async () => { if (await onImport('clients', parseRows(clientText, 'company'))) setClientText(''); }}>
+                {importing ? 'Importing…' : 'Import clients'}
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <div className="text-sm font-semibold text-slate-800">2. Licenses</div>
+              <div className="text-xs text-slate-400">Columns: company, license name, authority, license number, expiry date (YYYY-MM-DD)</div>
+              <textarea rows={5} className={`${inputCls} font-mono text-xs`} placeholder={'Apex Logistics Sdn Bhd\tOperating & Fleet Permit\tAPAD\tAPAD-2025-88921\t2027-02-06'} value={licenseText} onChange={(e) => setLicenseText(e.target.value)} />
+              <Button disabled={importing || !licenseText.trim()} onClick={async () => { if (await onImport('licenses', parseRows(licenseText, 'company'))) setLicenseText(''); }}>
+                {importing ? 'Importing…' : 'Import licenses'}
+              </Button>
+            </div>
           </div>
         )}
       </Card>

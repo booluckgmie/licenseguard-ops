@@ -184,11 +184,30 @@ export default function App() {
   const openLicense = (id) => setModal({ type: 'license', id });
   const openClient = (id) => setModal({ type: 'client', id });
 
-  const importRows = async (rows) => {
+  const importRows = async (kind, rows) => {
     setImporting(true);
     try {
-      await addLicenses(rows);
-      toast(`${rows.length} license${rows.length === 1 ? '' : 's'} imported`);
+      if (kind === 'clients') {
+        const list = rows.map(([company_name, contact_name, contact_email, tier, account_manager_tg]) => ({
+          company_name, contact_name, contact_email,
+          subscription_tier: (tier || 'BASIC').toUpperCase(),
+          account_manager_tg: account_manager_tg || ''
+        }));
+        await api('/api/clients', { method: 'POST', body: { clients: list } });
+        await loadLive();
+        toast(`${list.length} client${list.length === 1 ? '' : 's'} imported`);
+      } else {
+        const byName = new Map(clients.map((c) => [c.company_name.trim().toLowerCase(), c.client_id]));
+        const unknown = new Set();
+        const list = rows.map(([company, license_type, authority, license_number, expiry_date]) => {
+          const client_id = byName.get((company || '').trim().toLowerCase());
+          if (!client_id) unknown.add(company || '(blank)');
+          return { client_id, license_type, authority, license_number, expiry_date };
+        });
+        if (unknown.size) throw Object.assign(new Error(`Unknown company: ${[...unknown].slice(0, 5).join(', ')}. Import clients first and match the name exactly.`));
+        await addLicenses(list);
+        toast(`${list.length} license${list.length === 1 ? '' : 's'} imported`);
+      }
       return true;
     } catch (e) {
       toast([e.message, ...(e.details || [])].join(' '), false);
