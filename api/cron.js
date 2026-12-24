@@ -1,10 +1,10 @@
-import { guard, sql, isDate } from './_lib.js';
+import { guard, sql, isDate, safe } from './_lib.js';
 import { sendEmail, sendTelegram, buildMessages } from './_notify.js';
 import { calculateDaysRemaining, getStageForDays } from '../src/escalation.js';
 
 const todayInKL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const role = guard(req, res, ['user', 'cron']);
   if (!role) return;
 
@@ -54,3 +54,5 @@ export default async function handler(req, res) {
 
   res.json({ dry, asOf, actions });
 }
+
+export default safe(handler);

@@ -1,4 +1,4 @@
-import { guard, sql, nonEmpty } from './_lib.js';
+import { guard, sql, nonEmpty, safe } from './_lib.js';
 import { ESCALATION_STAGES, calculateDaysRemaining, getStageForDays } from '../src/escalation.js';
 import { sendEmail, sendTelegram, buildMessages } from './_notify.js';
 
@@ -8,7 +8,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // POST /api/send-now  { license_id, channel?: 'email'|'telegram'|'both', stage?: '30D', email_to?: 'me@example.com' }
 // Sends for ONE license right now. Does not mark the stage as sent, so the daily job is unaffected.
 // email_to redirects the email to a test address instead of the client's contact.
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.setHeader('Allow', 'POST').status(405).end();
   if (!guard(req, res)) return;
 
@@ -50,3 +50,5 @@ export default async function handler(req, res) {
 
   res.json({ license_id: l.license_id, stage: stage.code, daysLeft, results });
 }
+
+export default safe(handler);

@@ -37,3 +37,15 @@ export const SUB_STATUSES = ['ACTIVE', 'SUSPENDED'];
 export const RENEWAL_STATUSES = ['PENDING', 'RENEWAL_IN_PROGRESS', 'RENEWED'];
 export const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v));
 export const nonEmpty = (v) => typeof v === 'string' && v.trim().length > 0;
+
+// Turns thrown errors into JSON so the dashboard can show a real message instead of "server did not answer".
+export const safe = (fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (e) {
+    console.error(e);
+    if (res.headersSent) return;
+    if (e?.code === '42P01') return res.status(503).json({ error: 'The database tables have not been created yet.', code: 'NO_TABLES' });
+    res.status(500).json({ error: `Server error: ${String(e?.message || e).slice(0, 200)}` });
+  }
+};

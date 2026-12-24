@@ -1,6 +1,6 @@
-import { guard, sql } from './_lib.js';
+import { guard, sql, safe } from './_lib.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!guard(req, res)) return;
   const db = sql();
   const [clients, licenses, history] = await Promise.all([
@@ -25,3 +25,5 @@ export default async function handler(req, res) {
     }
   });
 }
+
+export default safe(handler);

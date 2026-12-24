@@ -39,6 +39,8 @@ export default function App() {
   // 'loading' | 'live' | 'locked' (needs password) | 'error' (server or database problem)
   const [mode, setMode] = useState('loading');
   const [loadError, setLoadError] = useState('');
+  const [loadCode, setLoadCode] = useState('');
+  const [creating, setCreating] = useState(false);
   const [pwInput, setPwInput] = useState('');
   const [authError, setAuthError] = useState('');
   const live = mode === 'live';
@@ -60,6 +62,7 @@ export default function App() {
         setMode('locked');
       } else {
         setLoadError(e.code === 'NO_API' ? 'The server did not answer. If you opened this from Vercel, check that Deployment Protection is not blocking it.' : e.message);
+        setLoadCode(e.code || '');
         setMode('error');
       }
     }
@@ -231,7 +234,28 @@ export default function App() {
         <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4 animate-pop">
           <h1 className="text-xl font-extrabold text-slate-900">Can’t load your data</h1>
           <p className="text-sm text-slate-600">{loadError}</p>
-          <Button className="w-full" onClick={() => { setMode('loading'); loadLive(); }}>Try again</Button>
+          {loadCode === 'NO_TABLES' && (
+            <Button
+              className="w-full"
+              disabled={creating}
+              onClick={async () => {
+                setCreating(true);
+                try {
+                  await api('/api/setup', { method: 'POST' });
+                  setMode('loading');
+                  await loadLive();
+                } catch (e) {
+                  setLoadError(e.message);
+                  setLoadCode('');
+                } finally {
+                  setCreating(false);
+                }
+              }}
+            >
+              {creating ? 'Creating…' : 'Create the tables'}
+            </Button>
+          )}
+          <Button variant={loadCode === 'NO_TABLES' ? 'ghost' : 'primary'} className="w-full" onClick={() => { setMode('loading'); loadLive(); }}>Try again</Button>
         </div>
       </div>
     );

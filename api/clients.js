@@ -1,6 +1,6 @@
-import { guard, sql, newId, nonEmpty, TIERS, SUB_STATUSES } from './_lib.js';
+import { guard, sql, newId, nonEmpty, TIERS, SUB_STATUSES, safe } from './_lib.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!guard(req, res)) return;
   const db = sql();
   const b = req.body || {};
@@ -53,3 +53,5 @@ export default async function handler(req, res) {
 
   res.setHeader('Allow', 'POST, PATCH, DELETE').status(405).end();
 }
+
+export default safe(handler);
