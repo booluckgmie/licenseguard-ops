@@ -9,5 +9,13 @@ export default async function handler(req, res) {
               expiry_date::text as expiry_date, renewal_status, alerts_sent
        from licenses order by expiry_date`
   ]);
-  res.json({ clients, licenses });
+  res.json({
+    clients,
+    licenses,
+    config: {
+      email: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+      telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+      dryRun: process.env.DRY_RUN !== 'false'
+    }
+  });
 }
